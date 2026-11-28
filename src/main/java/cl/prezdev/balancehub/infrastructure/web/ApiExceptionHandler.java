@@ -18,6 +18,7 @@ import cl.prezdev.balancehub.domain.exception.InvalidDebtorException;
 import cl.prezdev.balancehub.domain.exception.InvalidInstallmentException;
 import cl.prezdev.balancehub.domain.exception.InvalidHouseholdBudgetException;
 import cl.prezdev.balancehub.domain.exception.InvalidPendingException;
+import cl.prezdev.balancehub.domain.exception.InvalidRemoteIncomeException;
 import cl.prezdev.balancehub.domain.exception.InvalidRecurringExpenseException;
 import cl.prezdev.balancehub.domain.exception.InvalidSavingsGoalException;
 import cl.prezdev.balancehub.domain.exception.InvalidSalaryException;
@@ -32,6 +33,7 @@ public class ApiExceptionHandler {
         InvalidInstallmentException.class,
         InvalidHouseholdBudgetException.class,
         InvalidPendingException.class,
+        InvalidRemoteIncomeException.class,
         InvalidRecurringExpenseException.class,
         InvalidSavingsGoalException.class,
         InvalidSalaryException.class

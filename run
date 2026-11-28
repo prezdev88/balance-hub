@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+BACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FRONT_DIR="$(cd "$BACK_DIR/../balance-hub-front" && pwd)"
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  cat <<'EOF'
+Uso: ./run
+
+Reinicia los servidores locales del proyecto si ya están activos y levanta
+PostgreSQL con Docker Compose, el backend en :8080 y el frontend en :5173.
+Ctrl+C detiene backend y frontend; PostgreSQL queda encendido para conservar los datos.
+EOF
+  exit 0
+fi
+
+if [[ $# -ne 0 ]]; then
+  echo "Argumento no reconocido. Usa ./run --help." >&2
+  exit 2
+fi
+
+for command_name in docker npm curl java lsof; do
+  if ! command -v "$command_name" >/dev/null 2>&1; then
+    echo "Falta el comando requerido: $command_name" >&2
+    exit 1
+  fi
+done
+
+if command -v mvn >/dev/null 2>&1; then
+  MAVEN_CMD="$(command -v mvn)"
+elif [[ -x "$BACK_DIR/mvnw" ]]; then
+  MAVEN_CMD="$BACK_DIR/mvnw"
+else
+  echo "No se encontró Maven ni el wrapper ejecutable del backend." >&2
+  exit 1
+fi
+
+if [[ ! -f "$BACK_DIR/pom.xml" || ! -f "$FRONT_DIR/package.json" ]]; then
+  echo "No se encontraron ambos proyectos junto a este script." >&2
+  exit 1
+fi
+
+JAVA_MAJOR="$(java -version 2>&1 | sed -n '1s/.*version "\([0-9]*\).*/\1/p')"
+if [[ ! "$JAVA_MAJOR" =~ ^[0-9]+$ || "$JAVA_MAJOR" -lt 21 ]]; then
+  echo "Se necesita Java 21 o superior (actual: ${JAVA_MAJOR:-desconocido})." >&2
+  exit 1
+fi
+
+if ! docker info >/dev/null 2>&1; then
+  echo "Docker no responde. Inicia el daemon y verifica tu acceso al socket." >&2
+  exit 1
+fi
+
+if ! docker compose version >/dev/null 2>&1; then
+  echo "Se necesita Docker Compose v2." >&2
+  exit 1
+fi
+
+if [[ ! -d "$FRONT_DIR/node_modules" ]]; then
+  echo "Instalando dependencias del frontend..."
+  (cd "$FRONT_DIR" && npm ci)
+fi
+
+stop_project_server() {
+  local port="$1" expected_dir="$2" pid process_dir
+  local -a pids=()
+  mapfile -t pids < <(lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | sort -u)
+  for pid in "${pids[@]}"; do
+    process_dir="$(readlink -f "/proc/$pid/cwd" 2>/dev/null || true)"
+    if [[ "$process_dir" != "$expected_dir" ]]; then
+      echo "El puerto $port lo usa un proceso ajeno a este proyecto (PID $pid, directorio: ${process_dir:-desconocido})." >&2
+      exit 1
+    fi
+  done
+  for pid in "${pids[@]}"; do
+    echo "Deteniendo servidor anterior en puerto $port (PID $pid)..."
+    kill -TERM "$pid" 2>/dev/null || true
+  done
+}
+
+stop_project_server 8080 "$BACK_DIR"
+stop_project_server 5173 "$FRONT_DIR"
+
+for ((attempt = 1; attempt <= 15; attempt++)); do
+  if ! lsof -nP -tiTCP:8080 -sTCP:LISTEN >/dev/null 2>&1 &&
+     ! lsof -nP -tiTCP:5173 -sTCP:LISTEN >/dev/null 2>&1; then
+    break
+  fi
+  if (( attempt == 15 )); then
+    echo "Los puertos 8080 o 5173 siguen ocupados tras solicitar la detención." >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+echo "Levantando PostgreSQL..."
+(cd "$BACK_DIR" && docker compose up -d db)
+for ((attempt = 1; attempt <= 60; attempt++)); do
+  if (cd "$BACK_DIR" && docker compose exec -T db pg_isready -U balancehub -d balance_hub >/dev/null 2>&1); then
+    break
+  fi
+  if (( attempt == 60 )); then
+    echo "PostgreSQL no estuvo listo en 60 segundos. Revisa: cd balance-hub-back && docker compose logs db" >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+BACK_LOG="$(mktemp /tmp/balance-back.XXXXXX.log)"
+FRONT_LOG="$(mktemp /tmp/balance-front.XXXXXX.log)"
+BACK_PID=""
+FRONT_PID=""
+
+cleanup() {
+  trap - EXIT INT TERM
+  [[ -n "$FRONT_PID" ]] && kill "$FRONT_PID" 2>/dev/null || true
+  [[ -n "$BACK_PID" ]] && kill "$BACK_PID" 2>/dev/null || true
+  [[ -n "$FRONT_PID" ]] && wait "$FRONT_PID" 2>/dev/null || true
+  [[ -n "$BACK_PID" ]] && wait "$BACK_PID" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+echo "Iniciando backend (log: $BACK_LOG)..."
+(cd "$BACK_DIR" && exec "$MAVEN_CMD" -Djava.version="$JAVA_MAJOR" spring-boot:run) >"$BACK_LOG" 2>&1 &
+BACK_PID=$!
+
+for ((attempt = 1; attempt <= 120; attempt++)); do
+  if curl -sS --max-time 1 -o /dev/null http://127.0.0.1:8080/api/auth/login 2>/dev/null; then
+    break
+  fi
+  if ! kill -0 "$BACK_PID" 2>/dev/null || (( attempt == 120 )); then
+    echo "El backend no arrancó. Últimas líneas del log:" >&2
+    tail -n 35 "$BACK_LOG" >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+echo "Iniciando frontend (log: $FRONT_LOG)..."
+(cd "$FRONT_DIR" && exec npm run dev -- --host 127.0.0.1 --strictPort) >"$FRONT_LOG" 2>&1 &
+FRONT_PID=$!
+
+for ((attempt = 1; attempt <= 30; attempt++)); do
+  if curl -sS --max-time 1 -o /dev/null http://127.0.0.1:5173/ 2>/dev/null; then
+    break
+  fi
+  if ! kill -0 "$FRONT_PID" 2>/dev/null || (( attempt == 30 )); then
+    echo "El frontend no arrancó. Últimas líneas del log:" >&2
+    tail -n 35 "$FRONT_LOG" >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+echo
+echo "Aplicación lista: http://127.0.0.1:5173"
+echo "API: http://127.0.0.1:8080"
+echo "Logs: $BACK_LOG y $FRONT_LOG"
+echo "Ctrl+C detiene ambos servidores. PostgreSQL permanece encendido."
+
+wait -n "$BACK_PID" "$FRONT_PID" || true
+if ! kill -0 "$BACK_PID" 2>/dev/null; then
+  echo "El backend terminó. Últimas líneas:" >&2
+  tail -n 35 "$BACK_LOG" >&2
+elif ! kill -0 "$FRONT_PID" 2>/dev/null; then
+  echo "El frontend terminó. Últimas líneas:" >&2
+  tail -n 35 "$FRONT_LOG" >&2
+fi
+exit 1

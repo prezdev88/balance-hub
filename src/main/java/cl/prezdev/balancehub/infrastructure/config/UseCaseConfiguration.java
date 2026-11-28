@@ -8,6 +8,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import cl.prezdev.balancehub.application.ports.in.CreateDebtInputPort;
+import cl.prezdev.balancehub.application.ports.in.CreateRemoteIncomePaymentInputPort;
+import cl.prezdev.balancehub.application.ports.in.GetRemoteIncomeOverviewInputPort;
+import cl.prezdev.balancehub.application.ports.in.SetRemoteIncomeTaxRateInputPort;
+import cl.prezdev.balancehub.application.ports.out.RemoteIncomeRepository;
+import cl.prezdev.balancehub.application.usecases.remoteincome.create.CreateRemoteIncomePaymentUseCase;
+import cl.prezdev.balancehub.application.usecases.remoteincome.overview.GetRemoteIncomeOverviewUseCase;
+import cl.prezdev.balancehub.application.usecases.remoteincome.rate.SetRemoteIncomeTaxRateUseCase;
 import cl.prezdev.balancehub.application.ports.in.CreateDebtorInputPort;
 import cl.prezdev.balancehub.application.ports.in.ConfigureHouseholdBudgetInputPort;
 import cl.prezdev.balancehub.application.ports.in.CreateHouseholdBagInputPort;
@@ -420,6 +427,26 @@ public class UseCaseConfiguration {
         PlatformTransactionManager transactionManager
     ) {
         DeactivateHouseholdBagUseCase delegate = new DeactivateHouseholdBagUseCase(householdBudgetRepository);
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        return command -> Objects.requireNonNull(tx.execute(status -> delegate.execute(command)));
+    }
+    @Bean
+    GetRemoteIncomeOverviewInputPort getRemoteIncomeOverviewUseCase(RemoteIncomeRepository repository) {
+        return new GetRemoteIncomeOverviewUseCase(repository);
+    }
+
+    @Bean
+    CreateRemoteIncomePaymentInputPort createRemoteIncomePaymentUseCase(
+        RemoteIncomeRepository repository, PlatformTransactionManager transactionManager) {
+        CreateRemoteIncomePaymentUseCase delegate = new CreateRemoteIncomePaymentUseCase(repository);
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        return command -> Objects.requireNonNull(tx.execute(status -> delegate.execute(command)));
+    }
+
+    @Bean
+    SetRemoteIncomeTaxRateInputPort setRemoteIncomeTaxRateUseCase(
+        RemoteIncomeRepository repository, PlatformTransactionManager transactionManager) {
+        SetRemoteIncomeTaxRateUseCase delegate = new SetRemoteIncomeTaxRateUseCase(repository);
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         return command -> Objects.requireNonNull(tx.execute(status -> delegate.execute(command)));
     }
