@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.9.0](https://github.com/prezdev88/balance-hub/compare/v1.8.0...v1.9.0) (2026-11-28)
+
+
+### Features
+
+* Implement remote income payment and tax rate management ([fe7e26f](https://github.com/prezdev88/balance-hub/commit/fe7e26fe0bd83037cbdb618af7c216ff1735eff9))
+
 ## [1.8.0](https://github.com/prezdev88/balance-hub/compare/v1.7.0...v1.8.0) (2026-09-05)
 
 
