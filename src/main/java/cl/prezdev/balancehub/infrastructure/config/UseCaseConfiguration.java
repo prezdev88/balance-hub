@@ -26,6 +26,7 @@ import cl.prezdev.balancehub.application.ports.in.CreatePendingInputPort;
 import cl.prezdev.balancehub.application.ports.in.DeleteDebtInputPort;
 import cl.prezdev.balancehub.application.ports.in.DeleteFixedExpenseInputPort;
 import cl.prezdev.balancehub.application.ports.in.DeletePendingInputPort;
+import cl.prezdev.balancehub.application.ports.in.SetPendingCompletionInputPort;
 import cl.prezdev.balancehub.application.ports.in.GetDebtDetailInputPort;
 import cl.prezdev.balancehub.application.ports.in.GetHouseholdBudgetSummaryInputPort;
 import cl.prezdev.balancehub.application.ports.in.GetHouseholdBagMovementHistoryInputPort;
@@ -81,6 +82,7 @@ import cl.prezdev.balancehub.application.usecases.installment.unpaid.GetUnpaidIn
 import cl.prezdev.balancehub.application.usecases.report.monthly.GetMonthlySummaryReportUseCase;
 import cl.prezdev.balancehub.application.usecases.pending.create.CreatePendingUseCase;
 import cl.prezdev.balancehub.application.usecases.pending.delete.DeletePendingUseCase;
+import cl.prezdev.balancehub.application.usecases.pending.completion.SetPendingCompletionUseCase;
 import cl.prezdev.balancehub.application.usecases.pending.list.ListPendingsUseCase;
 import cl.prezdev.balancehub.application.usecases.recurringexpense.create.CreateRecurringExpenseUseCase;
 import cl.prezdev.balancehub.application.usecases.recurringexpense.delete.DeleteFixedExpenseUseCase;
@@ -195,6 +197,16 @@ public class UseCaseConfiguration {
         PlatformTransactionManager transactionManager
     ) {
         DeletePendingUseCase delegate = new DeletePendingUseCase(pendingRepository);
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        return command -> tx.executeWithoutResult(status -> delegate.execute(command));
+    }
+
+    @Bean
+    SetPendingCompletionInputPort setPendingCompletionUseCase(
+        PendingRepository pendingRepository,
+        PlatformTransactionManager transactionManager
+    ) {
+        SetPendingCompletionUseCase delegate = new SetPendingCompletionUseCase(pendingRepository);
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         return command -> tx.executeWithoutResult(status -> delegate.execute(command));
     }

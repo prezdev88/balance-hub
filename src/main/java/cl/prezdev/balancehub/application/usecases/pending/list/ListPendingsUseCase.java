@@ -25,7 +25,8 @@ public class ListPendingsUseCase implements ListPendingsInputPort {
                 .map(pending -> new PendingListItem(
                     pending.getId(),
                     pending.getDescription(),
-                    pending.getCreatedAt()
+                    pending.getCreatedAt(),
+                    pending.isCompleted()
                 ))
                 .toList()
         );

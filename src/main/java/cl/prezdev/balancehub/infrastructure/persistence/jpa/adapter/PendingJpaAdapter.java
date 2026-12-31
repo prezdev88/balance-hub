@@ -42,10 +42,10 @@ public class PendingJpaAdapter implements PendingRepository {
     }
 
     private PendingJpaEntity toEntity(Pending pending) {
-        return new PendingJpaEntity(pending.getId(), pending.getDescription(), pending.getCreatedAt());
+        return new PendingJpaEntity(pending.getId(), pending.getDescription(), pending.getCreatedAt(), pending.isCompleted());
     }
 
     private Pending toDomain(PendingJpaEntity entity) {
-        return new Pending(entity.getId(), entity.getDescription(), entity.getCreatedAt());
+        return new Pending(entity.getId(), entity.getDescription(), entity.getCreatedAt(), entity.isCompleted());
     }
 }

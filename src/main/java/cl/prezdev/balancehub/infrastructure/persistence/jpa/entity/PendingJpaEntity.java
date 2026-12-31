@@ -21,10 +21,18 @@ public class PendingJpaEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Column(name = "completed", nullable = false)
+    private boolean completed;
+
+    public boolean isCompleted() {
+        return completed;
+    }
+
     protected PendingJpaEntity() {
     }
 
-    public PendingJpaEntity(String id, String description, Instant createdAt) {
+    public PendingJpaEntity(String id, String description, Instant createdAt, boolean completed) {
+        this.completed = completed;
         this.id = id;
         this.description = description;
         this.createdAt = createdAt;

@@ -11,11 +11,18 @@ public class Pending {
     private final String description;
     private final Instant createdAt;
 
+    private boolean completed;
+
     public Pending(String description) {
         this(UUID.randomUUID().toString(), description, Instant.now());
     }
 
     public Pending(String id, String description, Instant createdAt) {
+        this(id, description, createdAt, false);
+    }
+
+    public Pending(String id, String description, Instant createdAt, boolean completed) {
+        this.completed = completed;
         validate(id, description, createdAt);
         this.id = id;
         this.description = description;
@@ -42,6 +49,14 @@ public class Pending {
 
     public String getDescription() {
         return description;
+    }
+
+    public boolean isCompleted() {
+        return completed;
+    }
+
+    public void setCompleted(boolean completed) {
+        this.completed = completed;
     }
 
     public Instant getCreatedAt() {
